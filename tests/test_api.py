@@ -1,6 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from app.core.config import get_settings
 from app.main import app
 from app.rag.bigquery_retrieval import RetrievedChunk
 from app.security.authorization import Role
@@ -72,13 +73,18 @@ def test_health():
 
 
 def test_query_requires_identity(monkeypatch):
-    """Queries fail closed when no trusted identity is available."""
+    """Local queries fail closed when the synthetic identity is disabled."""
+    monkeypatch.setenv("APP_ENV", "local")
     monkeypatch.delenv("CLOUDGUARD_LOCAL_DEV", raising=False)
+    get_settings.cache_clear()
 
-    response = client.post(
-        "/query",
-        json={"question": "Remote working policy"},
-    )
+    try:
+        response = client.post(
+            "/query",
+            json={"question": "Remote working policy"},
+        )
+    finally:
+        get_settings.cache_clear()
 
     assert response.status_code == 503
 
