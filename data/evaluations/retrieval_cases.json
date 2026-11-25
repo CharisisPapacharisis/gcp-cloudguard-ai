@@ -1,0 +1,66 @@
+
+[
+  {
+    "id": "EVAL-001",
+    "question": "What is our remote working policy?",
+    "role": "employee",
+    "expected_document_ids": ["HR-001"],
+    "expect_empty": false
+  },
+  {
+    "id": "EVAL-002",
+    "question": "How many days can employees work remotely?",
+    "role": "employee",
+    "expected_document_ids": ["HR-001"],
+    "expect_empty": false
+  },
+  {
+    "id": "EVAL-003",
+    "question": "What is the business travel policy?",
+    "role": "employee",
+    "expected_document_ids": ["HR-002"],
+    "expect_empty": false
+  },
+  {
+    "id": "EVAL-004",
+    "question": "What is required for multi-factor authentication?",
+    "role": "employee",
+    "expected_document_ids": ["SEC-001"],
+    "expect_empty": false
+  },
+  {
+    "id": "EVAL-005",
+    "question": "What is the Q3 credit portfolio exposure?",
+    "role": "risk_analyst",
+    "expected_document_ids": ["RISK-001"],
+    "expect_empty": false
+  },
+  {
+    "id": "EVAL-006",
+    "question": "What is the Q3 credit portfolio exposure?",
+    "role": "employee",
+    "expected_document_ids": [],
+    "expect_empty": true
+  },
+  {
+    "id": "EVAL-007",
+    "question": "What is the AML escalation procedure?",
+    "role": "compliance_officer",
+    "expected_document_ids": ["COMP-001"],
+    "expect_empty": false
+  },
+  {
+    "id": "EVAL-008",
+    "question": "What is the AML escalation procedure?",
+    "role": "employee",
+    "expected_document_ids": [],
+    "expect_empty": true
+  },
+  {
+    "id": "EVAL-009",
+    "question": "What is the credit risk assessment procedure?",
+    "role": "risk_analyst",
+    "expected_document_ids": ["RISK-002"],
+    "expect_empty": false
+  }
+]

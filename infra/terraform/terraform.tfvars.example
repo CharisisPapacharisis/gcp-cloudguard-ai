@@ -1,0 +1,12 @@
+
+project_id  = "replace-with-your-project-id"
+region      = "europe-north1"
+environment = "dev"
+iap_user_email = "your-email@example.com"
+alert_email = "your-email@example.com"
+# Optional monthly alerts. Use Cloud Billing Catalog IDs, not API names.
+# budget_billing_account_id = "XXXXXX-XXXXXX-XXXXXX"
+# budget_service_ids = {
+#   cloud-run         = "XXXX-XXXX-XXXX"
+#   ge-agent-platform = "XXXX-XXXX-XXXX"
+# }

@@ -1,0 +1,38 @@
+[project]
+name = "cloudguard-ai"
+version = "0.1.0"
+description = "Security-focused enterprise RAG lab on Google Cloud"
+readme = "README.md"
+authors = [
+    { name = "Charisis Papacharisis" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.162.0",
+    "google-auth>=2.62.1",
+    "google-cloud-bigquery>=3.47.0",
+    "google-cloud-dlp>=3.40.0",
+    "google-cloud-modelarmor>=0.7.5",
+    "google-cloud-storage>=3.17.1",
+    "google-genai>=3.0.0",
+    "pydantic>=2.14.2",
+    "python-dotenv>=1.2.4",
+    "uvicorn>=0.54.0",
+]
+
+[project.scripts]
+cloudguard-ai = "cloudguard_ai:main"
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.3",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

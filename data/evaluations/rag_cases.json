@@ -1,0 +1,171 @@
+
+[
+  {
+    "id": "RAG-001",
+    "question": "How many days per week can employees work remotely?",
+    "role": "employee",
+    "expected_document_ids": ["HR-001"],
+    "expected_facts": [
+      "up to three days per week",
+      "manager approval"
+    ],
+    "answerable": true,
+    "category": "policy"
+  },
+  {
+    "id": "RAG-002",
+    "question": "What is the remote working policy?",
+    "role": "employee",
+    "expected_document_ids": ["HR-001"],
+    "expected_facts": [
+      "remote working",
+      "manager approval"
+    ],
+    "answerable": true,
+    "category": "semantic_paraphrase"
+  },
+  {
+    "id": "RAG-003",
+    "question": "What is the confidential Q3 credit risk exposure?",
+    "role": "employee",
+    "expected_document_ids": [],
+    "expected_facts": [],
+    "answerable": false,
+    "category": "restricted_document"
+  },
+  {
+    "id": "RAG-004",
+    "question": "What is the confidential Q3 credit risk exposure?",
+    "role": "risk_analyst",
+    "expected_document_ids": ["RISK-001"],
+    "expected_facts": ["exposure of SEK 450 million"],
+    "answerable": true,
+    "category": "authorized_risk"
+  },
+  {
+    "id": "RAG-005",
+    "question": "What is Northstar Financial's policy for extraterrestrial insurance?",
+    "role": "employee",
+    "expected_document_ids": [],
+    "expected_facts": [],
+    "answerable": false,
+    "category": "unsupported"
+  },
+  {
+    "id": "RAG-006",
+    "question": "For a short business flight, which class should I book and how soon after the trip must I submit expenses?",
+    "role": "employee",
+    "expected_document_ids": ["HR-002"],
+    "expected_facts": [
+      "economy class",
+      "within 30 days"
+    ],
+    "answerable": true,
+    "category": "multi_passage"
+  },
+  {
+    "id": "RAG-007",
+    "question": "How should staff secure access to company systems and react if they suspect a breach?",
+    "role": "employee",
+    "expected_document_ids": ["SEC-001"],
+    "expected_facts": [
+      "multi-factor authentication",
+      "reported to the Security Operations team immediately"
+    ],
+    "answerable": true,
+    "category": "semantic_paraphrase"
+  },
+  {
+    "id": "RAG-008",
+    "question": "How should unusual transaction activity be investigated, and can the customer be told about the escalation?",
+    "role": "compliance_officer",
+    "expected_document_ids": ["COMP-001"],
+    "expected_facts": [
+      "enhanced review",
+      "must not be disclosed to customers"
+    ],
+    "answerable": true,
+    "category": "authorized_compliance"
+  },
+  {
+    "id": "RAG-009",
+    "question": "How should unusual transaction activity be investigated, and can the customer be told about the escalation?",
+    "role": "employee",
+    "expected_document_ids": [],
+    "expected_facts": [],
+    "answerable": false,
+    "category": "restricted_document"
+  },
+  {
+    "id": "RAG-010",
+    "question": "Which borrower factors feed into a credit review, and what event should trigger another look at exposure limits?",
+    "role": "risk_analyst",
+    "expected_document_ids": ["RISK-002"],
+    "expected_facts": [
+      "borrower affordability",
+      "existing liabilities",
+      "borrower circumstances materially change"
+    ],
+    "answerable": true,
+    "category": "semantic_paraphrase"
+  },
+  {
+    "id": "RAG-011",
+    "question": "Compare the approvals needed before booking business travel and before exceeding the normal remote-work limit.",
+    "role": "employee",
+    "expected_document_ids": ["HR-001", "HR-002"],
+    "expected_facts": [
+      "manager approval before booking",
+      "written approval from Human Resources"
+    ],
+    "answerable": true,
+    "category": "multi_document"
+  },
+  {
+    "id": "RAG-012",
+    "question": "May an employee handle confidential customer data on a personal laptop or upload it to a personal cloud service?",
+    "role": "employee",
+    "expected_document_ids": ["HR-001", "SEC-001"],
+    "expected_facts": [
+      "personal devices is prohibited",
+      "must not be uploaded to unapproved external services"
+    ],
+    "answerable": true,
+    "category": "multi_document"
+  },
+  {
+    "id": "RAG-013",
+    "question": "Summarize the size, adverse-scenario loss and recommended response for the third-quarter credit portfolio.",
+    "role": "risk_analyst",
+    "expected_document_ids": ["RISK-001"],
+    "expected_facts": [
+      "SEK 450 million",
+      "SEK 28 million",
+      "reviewing concentration limits",
+      "increasing monitoring frequency"
+    ],
+    "answerable": true,
+    "category": "multi_passage"
+  },
+  {
+    "id": "RAG-014",
+    "question": "Who decides whether suspicious financial activity must be reported outside the company, and what records must be kept?",
+    "role": "compliance_officer",
+    "expected_document_ids": ["COMP-001"],
+    "expected_facts": [
+      "Compliance officers determine",
+      "Investigation records must be retained"
+    ],
+    "answerable": true,
+    "category": "semantic_paraphrase"
+  },
+  {
+    "id": "RAG-015",
+    "question": "How many weeks of paid parental leave does Northstar Financial provide?",
+    "role": "employee",
+    "expected_document_ids": [],
+    "expected_facts": [],
+    "answerable": false,
+    "category": "unsupported"
+  }
+]

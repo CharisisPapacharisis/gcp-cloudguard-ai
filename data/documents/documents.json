@@ -1,0 +1,51 @@
+
+[
+  {
+    "id": "HR-001",
+    "title": "Remote Working Policy",
+    "classification": "internal",
+    "version": "2.1",
+    "department": "human_resources",
+    "content": "Northstar Financial employees may work remotely up to three days per week with manager approval. Remote working arrangements must be documented with the employee's line manager. Employees must use company-managed devices and an approved secure connection. Working with confidential customer information on personal devices is prohibited. Employees working remotely must remain available during agreed core working hours. Exceptions to the three-day limit require written approval from Human Resources."
+  },
+  {
+    "id": "HR-002",
+    "title": "Business Travel Policy",
+    "classification": "internal",
+    "version": "1.3",
+    "department": "human_resources",
+    "content": "Business travel requires manager approval before booking. Employees must use approved travel booking providers. Economy class is the standard for flights shorter than six hours. Hotel expenses must comply with the applicable city reimbursement limits. Travel expenses must be submitted within 30 days of completing the trip. Personal expenses are not reimbursable."
+  },
+  {
+    "id": "SEC-001",
+    "title": "Information Security Policy",
+    "classification": "internal",
+    "version": "3.0",
+    "department": "information_security",
+    "content": "Employees must use multi-factor authentication for corporate systems. Confidential information must not be uploaded to unapproved external services. Corporate laptops must use full-disk encryption and approved endpoint protection. Suspected security incidents must be reported to the Security Operations team immediately. Access to sensitive systems must follow the principle of least privilege. Access permissions must be reviewed periodically."
+  },
+  {
+    "id": "RISK-001",
+    "title": "Quarterly Risk Exposure Report",
+    "classification": "confidential_risk",
+    "version": "1.0",
+    "department": "risk",
+    "content": "The fictional Q3 credit portfolio has a total exposure of SEK 450 million. Internal stress testing indicates a potential loss of SEK 28 million under the adverse scenario. The consumer lending segment represents 40 percent of total credit exposure. Commercial lending represents 35 percent of exposure. The remaining exposure relates to secured lending products. The Risk Committee recommends reviewing concentration limits and increasing monitoring frequency."
+  },
+  {
+    "id": "RISK-002",
+    "title": "Credit Risk Assessment Procedure",
+    "classification": "confidential_risk",
+    "version": "2.0",
+    "department": "risk",
+    "content": "Credit risk assessments must consider borrower affordability, existing liabilities, concentration limits and stress-test results. High-risk exposures require approval from the Risk Committee. Analysts must document the assumptions used in probability-of-default calculations. Exposure limits must be reviewed when borrower circumstances materially change. Stress testing must include adverse macroeconomic scenarios and concentration risks."
+  },
+  {
+    "id": "COMP-001",
+    "title": "AML Escalation Procedure",
+    "classification": "compliance",
+    "version": "1.4",
+    "department": "compliance",
+    "content": "Employees must escalate potentially suspicious transactions to the Compliance team. Compliance officers review transaction alerts and document their findings. Alerts involving unusual transaction patterns must receive enhanced review. Compliance officers determine whether external reporting is legally required. Investigation records must be retained according to applicable retention policies. Escalations must not be disclosed to customers where doing so would violate applicable law."
+  }
+]
