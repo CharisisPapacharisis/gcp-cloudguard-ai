@@ -4,16 +4,18 @@
 
 ### System map
 
-The offline pipeline publishes evidence to BigQuery. The online service
-retrieves eligible passages for each authenticated question.
+Read this diagram by layer. The top shows how employee requests reach FastAPI
+and which managed services it calls. The middle shows how the operator publishes
+the corpus. The bottom shows deployment ownership, logs, alerts, and billing.
 
 [![System map showing online requests, ingestion, and operations](architecture/system-map.svg)](architecture/system-map.svg)
 
 ### Evidence and access flow
 
-Follow the offline document and online question to their meeting point in
-BigQuery. The top lanes show what ingestion preserves and how the application
-verifies a caller. The lower section shows what can reach Gemini.
+Start at the top to follow a synthetic email from its private source object
+through optional redaction, chunking, and embedding. At the BigQuery handoff,
+switch to the request path to see identity verification, authorization before
+ranking, the checks before Gemini, and which outcomes the API returns.
 
 [![Document lineage and request checks connected by the BigQuery evidence store](architecture/evidence-flow.svg)](architecture/evidence-flow.svg)
 
