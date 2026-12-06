@@ -1,9 +1,9 @@
 # Operations guide
 
 Use this guide to provision, release, verify, and troubleshoot CloudGuard AI.
-Run commands from the repository root in PowerShell. For design rationale, see
-[Architecture](architecture.md); for code changes, see
-[Development](development.md).
+Run commands from the repository root in PowerShell. Use [First deployment](#first-deployment)
+to set up a Google Cloud project, or [Routine release](#routine-release) to
+update an existing service. For local setup, see [Development](development.md).
 
 ## First deployment
 
@@ -16,6 +16,7 @@ and GNU Make. Then authenticate the CLI and local Python clients:
 gcloud auth login
 gcloud auth application-default login
 Copy-Item .env.example .env
+uv sync --frozen
 ```
 
 Set the project, resource names, models, locations, and role email lists in the

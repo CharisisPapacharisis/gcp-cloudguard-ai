@@ -1,19 +1,10 @@
 # Development Guide
 
-This is the practical workflow for changing and debugging CloudGuard AI. The
-README explains the product, architecture explains the design, and operations
-covers GCP deployment and support. Run commands from the repository root.
-
-## Restore the project after time away
-
-```powershell
-uv sync --frozen
-make check
-uv run python -m app.evaluation.run
-```
-
-Review `.env.example` for new configuration. Keep `.env` private and remember
-that cached settings require a process restart after values change.
+Start with [local setup](#start-or-verify-local-development) to run the API
+and tests from a fresh clone. The change guides below map common changes to
+the application modules and checks they affect. Run commands from the
+repository root. For cloud provisioning and releases, see the
+[operations guide](operations.md).
 
 ## Command reference
 
@@ -43,11 +34,13 @@ Install Python 3.13, `uv`, and GNU Make. Create a private `.env` from
 ```powershell
 make sync
 make check
+uv run python -m app.evaluation.run
 make dev
 ```
 
 `make sync` restores the locked Python environment, `make check` runs linting,
-format verification, and tests, and `make dev` starts FastAPI with reload at
+format verification, and tests. The evaluation command checks retrieval against
+the synthetic corpus. `make dev` starts FastAPI with reload at
 <http://127.0.0.1:8000>. Routine work normally needs only `make check` and
 `make dev` after the first setup.
 

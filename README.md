@@ -8,7 +8,7 @@ CloudGuard AI is a Google Cloud lab for an internal knowledge assistant. At fict
 |---|---|
 | Understand the design and data flow | [Architecture](docs/architecture.md) · [Evidence and access flow](docs/architecture.md#evidence-and-access-flow) |
 | Run locally, build, or test | [Development](docs/development.md#start-or-verify-local-development) |
-| Deploy or resume operating the lab | [Operations](docs/operations.md) · [Routine release](docs/operations.md#routine-release) |
+| Deploy to Google Cloud or update an existing service | [Operations](docs/operations.md) · [Routine release](docs/operations.md#routine-release) |
 | Review controls, measured results, or cost | [Security](docs/security.md) · [Evaluation](docs/evaluation.md) · [Costing](docs/costing.md) |
 
 ## What we built

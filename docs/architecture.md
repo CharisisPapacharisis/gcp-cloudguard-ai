@@ -1,5 +1,11 @@
 # Architecture
 
+CloudGuard AI prepares classified documents offline and retrieves evidence for
+authenticated questions at request time. BigQuery connects those paths.
+Start with the system map for the deployed components, then follow the
+evidence flow to see where identity, document permissions, and content
+screening apply.
+
 ## Architecture diagrams
 
 ### System map
@@ -18,10 +24,6 @@ switch to the request path to see identity verification, authorization before
 ranking, the checks before Gemini, and which outcomes the API returns.
 
 [![Document lineage and request checks connected by the BigQuery evidence store](architecture/evidence-flow.svg)](architecture/evidence-flow.svg)
-
-This document explains how CloudGuard AI works internally and why its security
-boundaries are placed where they are. The README is the project overview; the
-operations guide is the operator playbook.
 
 ## System context
 

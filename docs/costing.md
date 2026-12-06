@@ -1,5 +1,9 @@
 # CloudGuard AI costing guide
 
+Use this guide to estimate what it costs to ingest documents, answer questions,
+and operate the lab. The demand scenarios are illustrative workloads for the
+fictional organization in the [project overview](../README.md).
+
 ## Identify each cost component
 
 | Component | How usage is charged or measured |
@@ -111,7 +115,7 @@ model when estimating actual costs.
 
 ## Define three demand scenarios
 
-Northstar Financial is our fictional customer. These scenarios are workload
+Northstar Financial is the fictional organization used in the lab. These scenarios are workload
 assumptions for cost estimates rather than measured usage.
 
 | Scenario | Active employees | Questions per employee per workday | Workdays per month | Monthly questions |

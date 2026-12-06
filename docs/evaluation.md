@@ -1,8 +1,10 @@
 # Evaluation and findings
 
-This guide is the single record of how CloudGuard AI is evaluated, what the
-current experiments showed, and what those results do **not** prove. Live runs
-use managed Google Cloud services, may vary, and can incur charges.
+CloudGuard AI evaluates retrieval, answer quality, and security controls on
+synthetic cases. The local baseline and automated tests run without cloud
+credentials. Live evaluations require a configured Google Cloud environment,
+may vary between runs, and can incur charges. See the
+[development guide](development.md#test-strategy) for setup and commands.
 
 ## Evaluation layers
 

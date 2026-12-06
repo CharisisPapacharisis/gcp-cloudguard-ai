@@ -1,13 +1,14 @@
 # Security and data protection
 
-This is the canonical view of CloudGuard AI's security boundaries, current
-controls, residual risks, and sensitive-data experiment. It describes a lab
-with synthetic data, not a production assurance claim.
+CloudGuard AI uses synthetic documents to demonstrate access controls for
+an internal knowledge assistant. The threat register describes the controls
+implemented in the lab. The residual risks identify where those controls need
+more verification or stronger safeguards before a production rollout.
 
 ## Security model
 
 ```text
-Google sign-in and IAP
+Google sign-in and Identity-Aware Proxy (IAP)
   -> signed assertion verification and server-side role mapping
   -> classification filter before BigQuery vector ranking
   -> application authorization recheck
