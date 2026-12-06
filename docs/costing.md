@@ -171,7 +171,7 @@ tokens from 3,285 to 2,529 across 15 cases. Retained chunks fell from 45 to
 33, reducing the number of chunk inspections when Model Armor is enabled.
 Observed document recall and manual answer quality held. Keep this as the
 lab configuration. The latency comparison included large baseline outliers,
-and one authorized question still received a false refusal. [Evaluation report](llops-evaluation.md)
+and one authorized question still received a false refusal. [Evaluation report](evaluation.md)
 
 ### Compare Gemini models on price and quality
 

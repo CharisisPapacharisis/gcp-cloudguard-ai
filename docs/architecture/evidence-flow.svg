@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="720" viewBox="0 0 920 720" role="img" aria-labelledby="title desc">
+<title id="title">From source document to cited answer</title><desc id="desc">Offline ingestion publishes classified evidence to BigQuery. The online path verifies identity, screens content when enabled, and checks authorization before search and before generation.</desc>
+<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#64748b"/></marker></defs>
+<style>text{font-family:system-ui,'Segoe UI',sans-serif;fill:#162841}.title{font-size:32px;font-weight:750}.label{font-size:20px;font-weight:700}.body{font-size:18px}.muted{fill:#40546c}.line{fill:none;stroke:#64748b;stroke-width:2;marker-end:url(#arrow)}</style>
+<rect x="0" y="0" width="920" height="720" rx="16" fill="#f8fafc"/>
+<text x="28" y="50" class="title">From source document to cited answer</text>
+<text x="28" y="98" class="label">OFFLINE · Publish evidence</text>
+<text x="465" y="98" class="label">ONLINE · Verify caller</text>
+<circle cx="40" cy="132" r="11" fill="#dbeafe"/><text x="35" y="138" class="body">1</text><text x="62" y="139" class="label">Validate private source JSON</text><text x="62" y="164" class="body muted">Original object stays in Cloud Storage.</text>
+<circle cx="40" cy="200" r="11" fill="#dbeafe"/><text x="35" y="206" class="body">2</text><text x="62" y="207" class="label">Optionally redact the body</text><text x="62" y="232" class="body muted">alex@example.com → EMAIL_ADDRESS</text>
+<circle cx="40" cy="268" r="11" fill="#dbeafe"/><text x="35" y="274" class="body">3</text><text x="62" y="275" class="label">Chunk and embed working text</text><text x="62" y="300" class="body muted">Original metadata follows each chunk.</text>
+<circle cx="477" cy="132" r="11" fill="#dbeafe"/><text x="472" y="138" class="body">1</text><text x="499" y="139" class="label">Verify IAP assertion</text><text x="499" y="164" class="body muted">Map verified email to exactly one role.</text>
+<circle cx="477" cy="200" r="11" fill="#dbeafe"/><text x="472" y="206" class="body">2</text><text x="499" y="207" class="label">Optionally screen the question</text><text x="499" y="232" class="body muted">Model Armor runs before retrieval.</text>
+<circle cx="477" cy="268" r="11" fill="#dbeafe"/><text x="472" y="274" class="body">3</text><text x="499" y="275" class="label">Embed the question</text><text x="499" y="300" class="body muted">Generate one Vertex AI query vector.</text>
+<path class="line" d="M220 308V334"/>
+<path class="line" d="M665 308V334"/>
+<rect x="28" y="339" width="864" height="96" rx="16" fill="#d7f0e7"/>
+<text x="48" y="372" class="label">BigQuery · shared evidence store</text>
+<text x="48" y="399" class="body">Ingestion replaces rows containing passage text, vector and classification metadata.</text>
+<text x="48" y="422" class="body">At query time, filter by role before ranking eligible rows by cosine distance.</text>
+<path class="line" d="M665 435V458"/>
+<text x="28" y="485" class="label">STOP CONDITIONS</text>
+<text x="28" y="520" class="body">401 / 403 · Identity or policy denial</text>
+<text x="28" y="557" class="body">503 · Secure processing fails</text>
+<text x="28" y="594" class="body">200 · No eligible evidence</text>
+<text x="28" y="619" class="body muted">Return insufficient evidence. Skip Gemini.</text>
+<circle cx="477" cy="478" r="11" fill="#dbeafe"/><text x="472" y="484" class="body">4</text><text x="499" y="485" class="label">Recheck role and relevance</text><text x="499" y="510" class="body muted">Apply the cosine-distance threshold.</text>
+<circle cx="477" cy="546" r="11" fill="#dbeafe"/><text x="472" y="552" class="body">5</text><text x="499" y="553" class="label">Screen context when enabled</text><text x="499" y="578" class="body muted">Pass retained text as untrusted evidence.</text>
+<circle cx="477" cy="614" r="11" fill="#dbeafe"/><text x="472" y="620" class="body">6</text><text x="499" y="621" class="label">Generate and return citations</text><text x="499" y="646" class="body muted">Optionally screen the answer before release.</text>
+<text x="28" y="683" class="body muted">Workload IAM grants dataset access. Application policy limits what each user can retrieve.</text>
+</svg>

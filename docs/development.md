@@ -1,8 +1,8 @@
 # Development Guide
 
 This is the practical workflow for changing and debugging CloudGuard AI. The
-README explains the product, architecture explains the design, and deployment
-covers GCP operations. Run commands from the repository root.
+README explains the product, architecture explains the design, and operations
+covers GCP deployment and support. Run commands from the repository root.
 
 ## Restore the project after time away
 
@@ -37,6 +37,9 @@ Run `make help` for the current target list.
 
 ### Start or verify local development
 
+Install Python 3.13, `uv`, and GNU Make. Create a private `.env` from
+`.env.example` if you do not already have one.
+
 ```powershell
 make sync
 make check
@@ -47,6 +50,12 @@ make dev
 format verification, and tests, and `make dev` starts FastAPI with reload at
 <http://127.0.0.1:8000>. Routine work normally needs only `make check` and
 `make dev` after the first setup.
+
+Open <http://127.0.0.1:8000/docs> or call `GET /health`. Health, automated
+tests, and the local lexical baseline work without cloud credentials. To use
+`POST /query` locally, configure Application Default Credentials and ingest
+the corpus first. Set `APP_ENV=local` and `CLOUDGUARD_LOCAL_DEV=1` to enable the
+guarded synthetic employee identity.
 
 ### Build an image without publishing it
 
@@ -103,7 +112,7 @@ chunking, embedding-model, or embedding-dimension changes require rerunning
 `uv run python -m scripts.ingest_cloud`; ordinary API changes do not.
 
 For first-time provisioning, ingestion details, smoke tests, and
-troubleshooting, use the [GCP deployment runbook](deployment.md).
+troubleshooting, use the [operations guide](operations.md).
 
 ## Development sequence
 
@@ -292,9 +301,8 @@ uv run python -m scripts.evaluate_rag
 This invokes embedding, BigQuery, Model Armor when enabled, and Gemini. It may
 incur charges and is not part of `make check`. The script writes raw evidence
 to `reports/rag-evaluation.json`; review it using the rubric and process in
-[evaluation-review.md](evaluation-review.md). The consolidated experiment and
-configuration decision are recorded in
-[llops-evaluation.md](llops-evaluation.md).
+[evaluation guide](evaluation.md), which also records the durable experiment
+conclusions and configuration decision.
 
 ### Run manual security experiments
 
@@ -306,9 +314,9 @@ uv run python -m scripts.evaluate_prompt_injection
 uv run python -m scripts.evaluate_pii
 ```
 
-Use synthetic data only. Results and limitations belong in the corresponding
-[prompt-injection](prompt-injection-results.md) and
-[sensitive-data](sensitive-data-protection.md) reports.
+Use synthetic data only. Record durable results in the [evaluation](evaluation.md)
+guide; update [security](security.md) when a result changes a control claim or
+residual risk.
 
 ## CI quality gates
 

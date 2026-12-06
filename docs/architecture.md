@@ -2,30 +2,24 @@
 
 ## Architecture diagrams
 
-### A. Overall solution
+### System map
 
 The offline pipeline publishes evidence to BigQuery. The online service
 retrieves eligible passages for each authenticated question.
 
-[![Overall architecture showing online requests, ingestion, and operations](architecture/overall-solution.svg)](architecture/overall-solution.svg)
+[![System map showing online requests, ingestion, and operations](architecture/system-map.svg)](architecture/system-map.svg)
 
-### B. Document ingestion and governance
+### Evidence and access flow
 
-Follow a synthetic email address from the restricted source object through
-optional DLP redaction to the text and vector stored in BigQuery.
+Follow the offline document and online question to their meeting point in
+BigQuery. The top lanes show what ingestion preserves and how the application
+verifies a caller. The lower section shows what can reach Gemini.
 
-[![Ingestion lineage showing original and redacted text](architecture/document-ingestion.svg)](architecture/document-ingestion.svg)
-
-### C. Security architecture
-
-Follow the employee request through each security check and see how denial,
-screening failure, no evidence, and a successful answer surface at the API.
-
-[![Security checks and API outcomes](architecture/security-controls.svg)](architecture/security-controls.svg)
+[![Document lineage and request checks connected by the BigQuery evidence store](architecture/evidence-flow.svg)](architecture/evidence-flow.svg)
 
 This document explains how CloudGuard AI works internally and why its security
 boundaries are placed where they are. The README is the project overview; the
-deployment guide is the operational runbook.
+operations guide is the operator playbook.
 
 ## System context
 
@@ -80,6 +74,7 @@ clients reusable and lets tests replace them with fakes.
 data/documents/documents.json
     -> upload to Cloud Storage
     -> validate Document records
+    -> optionally redact the document body
     -> chunk_document()
     -> preserve ID, title, classification, version, department
     -> generate RETRIEVAL_DOCUMENT embedding once per chunk
@@ -97,12 +92,13 @@ Google sign-in through IAP
     -> verify the signed IAP JWT, audience, issuer, subject, and email
     -> map the verified email to exactly one application role
     -> map the role to allowed document classifications
+    -> optionally inspect the question with Model Armor
     -> generate one RETRIEVAL_QUERY embedding
     -> filter BigQuery base rows by classification
     -> vector-search the filtered rows
     -> recheck every returned chunk against the role permissions
     -> reject chunks outside the configured cosine-distance threshold
-    -> optionally inspect the question and retained chunks with Model Armor
+    -> optionally inspect retained chunks with Model Armor
     -> build a prompt from retrieved chunks
     -> Gemini is instructed to answer only from context and cite chunk IDs
     -> optionally inspect the generated response with Model Armor
@@ -243,4 +239,4 @@ justify it.
   desired-state definition.
 
 Security implications and prioritized mitigations are tracked in the
-[threat model](threat-model.md).
+[security guide](security.md).
