@@ -21,15 +21,15 @@ flowchart TB
     accTitle: CloudGuard AI system map
     accDescr: Employees sign in through Identity-Aware Proxy and send questions to FastAPI on Cloud Run. An operator separately prepares documents from Cloud Storage and writes searchable chunks to BigQuery. FastAPI searches BigQuery and calls managed AI services.
 
-    browser["Employee browser<br/>Google sign-in"] --> iap["Identity-Aware Proxy<br/>Enforce access policy"]
-    iap -->|Signed assertion| api["Private Cloud Run<br/>FastAPI · POST /query"]
+    browser["Employee<br/>Google sign-in"] --> iap["Identity-Aware<br/>Proxy"]
+    iap -->|Signed assertion| api["Cloud Run<br/>Private FastAPI<br/>POST /query"]
 
-    source[("Private Cloud Storage<br/>Original documents")] --> ingest["Operator runs ingestion<br/>Prepare and embed chunks"]
-    ingest -->|Writes chunks| corpus[("BigQuery · EU<br/>Text, classifications,<br/>and vectors")]
-    api -->|Searches by role| corpus
-    api --> vertex["Vertex AI<br/>Query embeddings<br/>Gemini answers"]
-    api -.-> armor["Model Armor<br/>Optional content checks"]
-    api --> logs["Cloud Logging<br/>Request IDs and timings"]
+    source[("Cloud Storage<br/>Private originals")] --> ingest["Offline ingestion<br/>Prepare chunks<br/>Vertex AI vectors"]
+    ingest -->|Writes chunks| corpus[("BigQuery · EU<br/>Passage text<br/>Classifications<br/>Vectors")]
+    api -->|Search by role| corpus
+    api --> vertex["Vertex AI<br/>Embed query<br/>Gemini answers"]
+    api -.-> armor["Model Armor<br/>Optional checks"]
+    api --> logs["Cloud Logging<br/>Request IDs<br/>Stage timings"]
 
     classDef request fill:#dbeafe,stroke:#2563eb,color:#172554,stroke-width:2px;
     classDef data fill:#dcfce7,stroke:#15803d,color:#052e16,stroke-width:2px;
