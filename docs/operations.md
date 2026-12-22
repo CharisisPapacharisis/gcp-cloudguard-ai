@@ -141,10 +141,17 @@ prompt construction, generation, and response inspection. Only executed stages
 appear. Never add questions, retrieved text, prompts, answers, credentials, or
 raw provider errors to logs.
 
+[![Logs Explorer showing a successful request with HTTP status 200, total duration, and per-stage timings](images/cloud-logging.png)](images/cloud-logging.png)
+
 Monitor Cloud Run request count, latency, 4xx/5xx responses, CPU, memory, and
 instance count. Terraform's `cloud_run_5xx` alert watches the configured service
 and email channel. Gemini uses a 25-second SDK HTTP timeout and at most two
 attempts for selected transient statuses, so stage time can include a retry.
+
+The Cloud Monitoring alert configuration filters Cloud Run revision request
+counts to 5xx responses from the lab service.
+
+[![Cloud Monitoring alert editor showing the Cloud Run request-count metric filtered by 5xx responses and service name](images/monitoring-alert.png)](images/monitoring-alert.png)
 
 ## Troubleshooting
 

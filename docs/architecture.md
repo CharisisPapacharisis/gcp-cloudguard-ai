@@ -1,52 +1,152 @@
 # Architecture
 
-CloudGuard AI prepares classified documents offline and retrieves evidence for
-authenticated questions at request time. BigQuery connects those paths.
-Start with the system map for the deployed components, then follow the
-evidence flow to see where identity, document permissions, and content
-screening apply.
+CloudGuard AI prepares classified documents ahead of time. When someone asks
+a question, the application searches the prepared passages that person is
+allowed to see. BigQuery stores those passages and performs the vector search.
 
 ## Architecture diagrams
 
 ### System map
 
-Read this diagram by layer. The top shows how employee requests reach FastAPI
-and which managed services it calls. The middle shows how the operator publishes
-the corpus. The bottom shows deployment ownership, logs, alerts, and billing.
+```mermaid
+---
+config:
+  htmlLabels: true
+  flowchart:
+    nodeSpacing: 24
+    rankSpacing: 30
+    padding: 10
+---
+flowchart TB
+    accTitle: CloudGuard AI system map
+    accDescr: Employees sign in through Identity-Aware Proxy and send questions to FastAPI on Cloud Run. An operator separately prepares documents from Cloud Storage and writes searchable chunks to BigQuery. FastAPI searches BigQuery and calls managed AI services.
 
-[![System map showing online requests, ingestion, and operations](architecture/system-map.svg)](architecture/system-map.svg)
+    browser["Employee browser<br/>Google sign-in"] --> iap["Identity-Aware Proxy<br/>Enforce access policy"]
+    iap -->|Signed assertion| api["Private Cloud Run<br/>FastAPI · POST /query"]
+
+    source[("Private Cloud Storage<br/>Original documents")] --> ingest["Operator runs ingestion<br/>Prepare and embed chunks"]
+    ingest -->|Writes chunks| corpus[("BigQuery · EU<br/>Text, classifications,<br/>and vectors")]
+    api -->|Searches by role| corpus
+    api --> vertex["Vertex AI<br/>Query embeddings<br/>Gemini answers"]
+    api -.-> armor["Model Armor<br/>Optional content checks"]
+    api --> logs["Cloud Logging<br/>Request IDs and timings"]
+
+    classDef request fill:#dbeafe,stroke:#2563eb,color:#172554,stroke-width:2px;
+    classDef data fill:#dcfce7,stroke:#15803d,color:#052e16,stroke-width:2px;
+    classDef control fill:#fef3c7,stroke:#b45309,color:#451a03,stroke-width:2px;
+    classDef model fill:#ede9fe,stroke:#7c3aed,color:#2e1065,stroke-width:2px;
+    classDef observe fill:#e2e8f0,stroke:#475569,color:#0f172a,stroke-width:2px;
+    class browser,api request;
+    class source,ingest,corpus data;
+    class iap,armor control;
+    class vertex model;
+    class logs observe;
+```
+
+| Area | How it works |
+|---|---|
+| Deployment | Terraform provisions supporting cloud resources and IAM. Versioned container images are stored in Artifact Registry and deployed to Cloud Run with `gcloud run deploy`. |
+| Observability | Cloud Logging collects Cloud Run platform logs and structured application events with request IDs, trace correlation when available, stage timings, Gemini token usage, and downstream error categories. Cloud Audit Logs are available where configured. Keep prompts, retrieved text, answers, and identity credentials out of application logs. |
+| Alerts and spend | The Terraform-managed Cloud Monitoring policy emails the operations channel when the Cloud Run 5xx rate crosses its threshold. Optional Cloud Billing budgets send spend notifications. |
 
 ### Evidence and access flow
 
-Start at the top to follow a synthetic email from its private source object
-through optional redaction, chunking, and embedding. At the BigQuery handoff,
-switch to the request path to see identity verification, authorization before
-ranking, the checks before Gemini, and which outcomes the API returns.
+The ingestion job runs when an operator publishes or refreshes the corpus.
+The request workflow runs for each question and searches the rows already in
+`document_chunks`.
 
-[![Document lineage and request checks connected by the BigQuery evidence store](architecture/evidence-flow.svg)](architecture/evidence-flow.svg)
+#### Prepare documents
+
+```mermaid
+---
+config:
+  htmlLabels: true
+  flowchart:
+    nodeSpacing: 30
+    rankSpacing: 25
+    padding: 10
+    wrappingWidth: 315
+---
+flowchart TB
+    accTitle: How documents become searchable passages
+    accDescr: The ingestion job reads and validates originals from a private Cloud Storage bucket. It uses the original body or redacts configured findings when enabled. Each passage gets an embedding, and a successful load replaces the BigQuery table rows.
+
+    original[("Private Cloud Storage · EU<br/>source/documents.json")] --> validate["Read and validate documents<br/>Use operator credentials"]
+    validate --> redact{"Redact the body?"}
+    redact -->|Yes| dlp["Sensitive Data Protection · europe<br/>Replace findings with type labels"]
+    redact -->|No · use original body| chunk["Split the working body into passages<br/>Assign chunk IDs and copy metadata"]
+    dlp -->|Redacted body| chunk
+    dlp -->|Redaction failure| stop(["Stop before embedding or loading"])
+    chunk --> embed["Vertex AI · RETRIEVAL_DOCUMENT<br/>Generate one vector per passage"]
+    embed -->|Replace table rows| store[("BigQuery · EU<br/>document_chunks")]
+
+    classDef data fill:#dcfce7,stroke:#15803d,color:#052e16,stroke-width:2px;
+    classDef control fill:#fef3c7,stroke:#b45309,color:#451a03,stroke-width:2px;
+    classDef model fill:#ede9fe,stroke:#7c3aed,color:#2e1065,stroke-width:2px;
+    classDef denied fill:#fee2e2,stroke:#b91c1c,color:#450a0a,stroke-width:2px;
+    class original,validate,chunk,store data;
+    class redact,dlp control;
+    class embed model;
+    class stop denied;
+```
+
+#### Answer an authenticated question
+
+```mermaid
+---
+config:
+  htmlLabels: true
+  flowchart:
+    nodeSpacing: 30
+    rankSpacing: 25
+    padding: 10
+    wrappingWidth: 330
+---
+flowchart TB
+    accTitle: How CloudGuard AI answers an authenticated question
+    accDescr: FastAPI verifies the IAP assertion, maps the caller to a role, and searches BigQuery within that role's document classifications. It checks the returned passages again and skips Gemini when no evidence remains. Optional Model Armor checks the question, retained passages, and generated answer.
+
+    iap["Identity-Aware Proxy<br/>Authenticate and forward a signed assertion"]
+    iap --> identity["FastAPI verifies the assertion<br/>Map the verified email to one role"]
+    identity --> input["Model Armor · optional<br/>Inspect the question"]
+    input --> query["Vertex AI · RETRIEVAL_QUERY<br/>Embed the question once"]
+    query --> search["BigQuery searches document_chunks<br/>Filter by role, then rank by cosine distance"]
+    search --> recheck["FastAPI rechecks classifications<br/>Then applies the optional distance threshold"]
+    recheck --> evidence{"Passages remain?"}
+    evidence -->|No| empty(["HTTP 200 · no accessible evidence<br/>Empty sources and no Gemini call"])
+    evidence -->|Yes| context["Model Armor · optional<br/>Inspect each retained passage"]
+    context --> generate["Gemini receives the question and retained text<br/>Use passages as reference and cite chunk IDs"]
+    generate --> output["Model Armor · optional<br/>Inspect the generated answer"]
+    output --> answer(["HTTP 200 · answer and source metadata"])
+
+    classDef request fill:#dbeafe,stroke:#2563eb,color:#172554,stroke-width:2px;
+    classDef data fill:#dcfce7,stroke:#15803d,color:#052e16,stroke-width:2px;
+    classDef control fill:#fef3c7,stroke:#b45309,color:#451a03,stroke-width:2px;
+    classDef model fill:#ede9fe,stroke:#7c3aed,color:#2e1065,stroke-width:2px;
+    class iap,identity,input,recheck,evidence,context,output control;
+    class query,generate model;
+    class search data;
+    class empty,answer request;
+```
+
+The diagram traces requests that pass the identity and security checks. IAP
+can deny access before FastAPI runs. FastAPI returns the following outcomes.
+
+| HTTP status | Condition |
+|---|---|
+| 401 | The signed assertion is missing or invalid. FastAPI verifies its signature, issuer, and audience and requires subject and email claims. |
+| 403 | The verified email maps to zero or multiple roles, or Model Armor blocks the question, a retained passage, or the generated answer. |
+| 503 | An inspection cannot complete, the authorization recheck catches a forbidden result, or a required downstream service is unavailable. |
+| 200 | FastAPI returns an answer and source metadata, or a no-evidence answer with an empty source list. |
+
+`X-Request-ID` correlates responses from FastAPI with structured application
+events. [Operations guide](operations.md#observe-a-request)
 
 ## System context
 
-CloudGuard AI is a FastAPI service running locally or as a private Cloud Run
-service. Managed GCP services provide container storage, source-document
-storage, vector storage/search, and model inference.
-
-```text
-Developer/operator
-    | Terraform, ingestion, image deployment
-    v
-Google Cloud
-    +-- Artifact Registry: application images
-    +-- Cloud Storage: source documents.json
-    +-- BigQuery: chunks, metadata, and embeddings
-    +-- Vertex AI: embeddings and Gemini generation
-    +-- Model Armor: optional prompt, context, and response inspection
-    +-- IAP: browser authentication and access policy
-    +-- Cloud Run: private FastAPI container
-```
-
-Terraform provisions foundational resources and IAM. Cloud Run is currently
-deployed through `gcloud run deploy`, not managed as a Terraform resource.
+The map shows the cloud deployment. FastAPI also runs locally with an
+explicitly enabled synthetic employee identity. The local `/query` path still
+uses the managed BigQuery and Vertex AI services.
 
 ## Runtime components
 
@@ -74,40 +174,29 @@ clients reusable and lets tests replace them with fakes.
 
 ### Ingestion
 
-```text
-data/documents/documents.json
-    -> upload to Cloud Storage
-    -> validate Document records
-    -> optionally redact the document body
-    -> chunk_document()
-    -> preserve ID, title, classification, version, department
-    -> generate RETRIEVAL_DOCUMENT embedding once per chunk
-    -> WRITE_TRUNCATE BigQuery document_chunks
-```
+The source corpus is uploaded as `source/documents.json` to a private Cloud
+Storage bucket with public access prevention. When `INGEST_REDACT_PII=1`,
+Sensitive Data Protection looks for email addresses, phone numbers, and
+personal names in the document body. For example, a detected synthetic
+`alex@example.com` becomes `EMAIL_ADDRESS` in the working text. Detection
+depends on the content and context. The source object and metadata keep their
+original values, so keep sensitive information out of titles and other
+metadata.
 
-Document embeddings are generated during ingestion, not on every question.
-Rerunning ingestion replaces all table rows, which is simple and repeatable for
-the lab but not an incremental production strategy.
+The EU table `cloudguard_rag.document_chunks` stores passage text, a repeated
+`FLOAT64` embedding from that same text, and metadata including chunk ID,
+document ID, title, classification, version, and department. Rerun ingestion
+after changes to the corpus, chunking, redaction settings, or embedding
+configuration. Each successful `WRITE_TRUNCATE` load replaces the previous
+rows.
+
+In BigQuery, a query against `document_chunks` shows synthetic document and
+chunk IDs, classifications, text lengths, and the 768 dimensions of each
+sampled embedding.
+
+[![BigQuery query and results showing synthetic chunk metadata and 768-dimensional embeddings](images/bigquery-vector-store.png)](images/bigquery-vector-store.png)
 
 ### Authenticated Cloud RAG request
-
-```text
-Google sign-in through IAP
-    -> verify the signed IAP JWT, audience, issuer, subject, and email
-    -> map the verified email to exactly one application role
-    -> map the role to allowed document classifications
-    -> optionally inspect the question with Model Armor
-    -> generate one RETRIEVAL_QUERY embedding
-    -> filter BigQuery base rows by classification
-    -> vector-search the filtered rows
-    -> recheck every returned chunk against the role permissions
-    -> reject chunks outside the configured cosine-distance threshold
-    -> optionally inspect retained chunks with Model Armor
-    -> build a prompt from retrieved chunks
-    -> Gemini is instructed to answer only from context and cite chunk IDs
-    -> optionally inspect the generated response with Model Armor
-    -> API returns the answer and retrieved source metadata
-```
 
 Authorization occurs before ranking. Restricted chunks do not enter the
 candidate relation and therefore should not enter model context. `RAGService`
@@ -150,11 +239,17 @@ smoke test, not an end-user RAG API.
 
 Two identities must not be confused:
 
-1. **Workload identity:** Cloud Run uses `cloudguard-runtime` to create
-   BigQuery jobs, read the RAG dataset, and call Vertex AI.
+1. **Workload identity:** Cloud Run uses `cloudguard-runtime` with BigQuery Job
+   User, dataset-level Data Viewer, Vertex AI User, and Model Armor User.
 2. **End-user identity:** IAP authenticates the person, the application verifies
    the signed assertion, and the verified email is mapped to exactly one role
    that determines which document classifications may be accessed.
+
+| Application role | Allowed classifications |
+|---|---|
+| Employee | Internal |
+| Risk analyst | Internal, confidential risk |
+| Compliance officer | Internal, compliance |
 
 The service account's ability to read BigQuery does not authorize an employee
 to read every row. Application authorization derives the role from the verified

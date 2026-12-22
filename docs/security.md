@@ -27,6 +27,20 @@ Protected assets include document content and metadata, identity and roles,
 embeddings and retrieval results, prompts and answers, credentials, runtime
 permissions, Terraform state, and deployment configuration.
 
+### Identity-Aware Proxy
+
+The IAP console shows IAP enabled for the lab's Cloud Run service, with IAM as
+the access method.
+
+[![Identity-Aware Proxy enabled for the cloudguard-dev Cloud Run service in europe-north1](images/iap-enabled.png)](images/iap-enabled.png)
+
+### Model Armor
+
+The lab's regional Model Armor template has prompt-injection and jailbreak
+detection enabled at high confidence.
+
+[![Model Armor template showing the europe-west4 location and prompt-injection detection settings](images/model-armor-template.png)](images/model-armor-template.png)
+
 ## Threat register
 
 | ID | Threat | Current defense | Status |
