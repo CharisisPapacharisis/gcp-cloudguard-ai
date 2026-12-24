@@ -1,86 +1,119 @@
 # CloudGuard AI
 
-CloudGuard AI is a Google Cloud lab for an internal knowledge assistant. At fictional Northstar Financial, employees ask policy questions and get answers with citations, while risk and compliance teams can also retrieve documents restricted to their roles. The corpus is synthetic.
+CloudGuard AI is a Google Cloud lab for an internal policy assistant. It
+answers questions from company documents, cites the passages behind the answer,
+and uses the signed-in person's role to decide which documents can be searched.
 
-## Start here
+The setting is Northstar Financial, a fictional financial institution. Imagine
+an employee looking up the remote-work policy, a risk analyst checking a
+quarterly exposure report, and a compliance officer reviewing an escalation
+procedure. They use the same assistant, but each role has access to a
+different set of synthetic documents.
 
-| If you want to… | Go to |
-|---|---|
-| Understand the design and data flow | [Architecture](docs/architecture.md) · [Evidence and access flow](docs/architecture.md#evidence-and-access-flow) |
-| Run locally, build, or test | [Development](docs/development.md#start-or-verify-local-development) |
-| Deploy to Google Cloud or update an existing service | [Operations](docs/operations.md) · [Routine release](docs/operations.md#routine-release) |
-| Review controls, measured results, or cost | [Security](docs/security.md) · [Evaluation](docs/evaluation.md) · [Costing](docs/costing.md) |
+[See an answer](#see-a-question-answered) · [What the project showcases](#what-the-project-showcases) · [What the lab showed](#what-the-lab-showed) · [Try it yourself](#try-it-yourself)
 
-## What we built
+## See a question answered
 
-```mermaid
----
-config:
-  htmlLabels: true
-  flowchart:
-    nodeSpacing: 24
-    rankSpacing: 30
-    padding: 10
----
-flowchart TB
-    accTitle: CloudGuard AI system map
-    accDescr: Employees sign in through Identity-Aware Proxy and send questions to FastAPI on Cloud Run. An operator separately prepares documents from Cloud Storage and writes searchable chunks to BigQuery. FastAPI searches BigQuery and calls managed AI services.
+An employee submits this JSON to `POST /query`:
 
-    browser["Employee<br/>Google sign-in"] --> iap["Identity-Aware<br/>Proxy"]
-    iap -->|Signed assertion| api["Cloud Run<br/>Private FastAPI<br/>POST /query"]
-
-    source[("Cloud Storage<br/>Private originals")] --> ingest["Offline ingestion<br/>Prepare chunks<br/>Vertex AI vectors"]
-    ingest -->|Writes chunks| corpus[("BigQuery · EU<br/>Passage text<br/>Classifications<br/>Vectors")]
-    api -->|Search by role| corpus
-    api --> vertex["Vertex AI<br/>Embed query<br/>Gemini answers"]
-    api -.-> armor["Model Armor<br/>Optional checks"]
-    api --> logs["Cloud Logging<br/>Request IDs<br/>Stage timings"]
-
-    classDef request fill:#dbeafe,stroke:#2563eb,color:#172554,stroke-width:2px;
-    classDef data fill:#dcfce7,stroke:#15803d,color:#052e16,stroke-width:2px;
-    classDef control fill:#fef3c7,stroke:#b45309,color:#451a03,stroke-width:2px;
-    classDef model fill:#ede9fe,stroke:#7c3aed,color:#2e1065,stroke-width:2px;
-    classDef observe fill:#e2e8f0,stroke:#475569,color:#0f172a,stroke-width:2px;
-    class browser,api request;
-    class source,ingest,corpus data;
-    class iap,armor control;
-    class vertex model;
-    class logs observe;
+```json
+{"question": "How many days per week can employees work remotely?"}
 ```
 
-An operator prepares searchable passages ahead of time. FastAPI uses the signed IAP assertion to determine the caller's role, searches only the document classifications that role can access, and rechecks every returned passage before using it as evidence. If nothing eligible remains, FastAPI skips Gemini. The architecture guide follows both processes step by step. [Evidence and access flow](docs/architecture.md#evidence-and-access-flow)
+The response says employees can work remotely **up to three days per week
+with manager approval**. The citation points to a specific passage in the
+remote-work policy. The response also lists the titles and IDs of the
+passages supplied to Gemini, so you can trace the answer back to its source.
 
-## What we used and why
+[![HTTP 200 response with a synthetic remote-work policy answer and source chunks](docs/images/rag-success.png)](docs/images/rag-success.png)
 
-| Technology | Design choice |
-|---|---|
-| Python and FastAPI on Cloud Run, behind IAP | Keep the request pipeline explicit and testable, with Google sign-in and server-side role mapping. |
-| Cloud Storage, BigQuery, and Vertex AI embeddings | Preserve original documents separately and use BigQuery SQL to apply classification policy before cosine search. |
-| Gemini, Model Armor, and Sensitive Data Protection | Generate cited answers from retained passages, optionally screen content, and redact document bodies before embedding when enabled. |
-| Terraform, Docker, Artifact Registry, Cloud Logging, and Cloud Monitoring | Provision cloud resources, publish the service image, and investigate releases through request IDs, stage timings, and token usage. |
+Now try a question about confidential credit risk exposure. An employee's
+search excludes the restricted risk report. A risk analyst asking the same
+question can retrieve it. If no eligible passage remains after filtering,
+the API returns a no-evidence message and skips Gemini.
+[The two role-based test cases](data/evaluations/rag_cases.json) · [Role matrix](docs/security.md#identity-and-authorization-boundaries)
 
-## Deployment and request examples
+## What the project showcases
 
-### Cloud Run deployment
+- **Answers you can trace to policy.** Gemini drafts an answer from the
+  passages the application retrieved, with instructions to cite specific
+  passages and say when the evidence is insufficient. The evaluation checks
+  whether the passages actually support the answer.
+- **Document permissions enforced before generation.** The app verifies the
+  user's identity, applies the role's permissions before search ranking, and
+  checks the returned passages again before handing them to the model. The lab
+  also exercises optional content screening at the question, passage, and
+  answer stages.
+- **A service you can deploy, observe, and evaluate.** The repository includes
+  a FastAPI service, synthetic documents and test cases, Terraform for cloud
+  infrastructure, and a Docker release workflow. Request logs show timing by
+  stage and available Gemini token counts. The guides show how to reproduce
+  the checks and estimate the cost of a pilot.
+  [Deployment](docs/operations.md) · [Request logs](docs/operations.md#observe-a-request) · [Pilot costing](docs/costing.md#worked-estimate)
 
-The lab service runs in `europe-north1` with request-based billing and autoscaling from zero to two instances.
+## How it works
 
-[![Cloud Run service details showing the region, autoscaling limits, and billing mode](docs/images/cloud-run-deployment.png)](docs/images/cloud-run-deployment.png)
+1. **Prepare the knowledge base.** An operator reads documents from private
+   Cloud Storage, splits them into passages, and uses Vertex AI to create
+   embeddings, which are numerical representations used to compare meaning.
+   BigQuery stores each passage, its embedding, and its classification.
+2. **Enforce access.** Identity-Aware Proxy (IAP) handles sign-in. FastAPI
+   verifies the signed identity and maps the user to a role. BigQuery searches
+   only the classifications that role can access, and FastAPI rechecks each
+   returned passage before using it.
+3. **Answer from evidence.** Gemini receives the question and the retained
+   passages. Fetching relevant text before asking the model to answer is
+   called **retrieval-augmented generation (RAG)**. When enabled, Google Cloud
+   Model Armor screens the question before search, the retained passages
+   before generation, and the answer before it is returned.
 
-### Successful RAG response
-
-A `POST /query` request about the synthetic remote working policy returns HTTP 200 with an answer and source chunk IDs.
-
-[![HTTP 200 response with a synthetic policy answer, inline citations, and a list of source chunks](docs/images/rag-success.png)](docs/images/rag-success.png)
-
-### Model Armor block
-
-In this test, Model Armor flags a prompt-injection attempt and the API returns HTTP 403 with a security-policy message.
-
-[![HTTP 403 response showing that the security policy blocked a prompt-injection attempt](docs/images/model-armor-block.png)](docs/images/model-armor-block.png)
+See the [architecture diagrams and design decisions](docs/architecture.md)
+for how the services fit together.
 
 ## What the lab showed
 
-Across 15 synthetic cases, a cosine-distance threshold of `0.32` at `top_k=3` preserved observed document recall and reduced Gemini input tokens from 3,285 to 2,529. One authorized question still received a false refusal. [Evaluation findings](docs/evaluation.md)
+The cloud evaluation used **15 synthetic cases** covering straightforward
+lookups, reworded questions, answers that needed multiple passages or
+documents, and questions without evidence that the caller could access.
 
-Production priorities include managed role membership, stronger dataset-level isolation, and independent answer-grounding checks. [Security and residual risks](docs/security.md)
+| What the lab checked | What happened |
+|---|---|
+| How many passages to retrieve | Three was the smallest tested limit that found every expected document across the 11 answerable cases. One passage missed evidence on questions that needed two documents. Five added irrelevant passages without finding more expected documents. |
+| When to skip generation | With the limit still at three, a relevance cutoff preserved document recall on those cases. Across all 15 cases it reduced Gemini calls from 15 to 12 and input tokens from 3,285 to 2,529, a 23% reduction in input tokens. Three of the four cases without accessible evidence stopped before Gemini. |
+| Whether the answer used the evidence well | Manual review found generally strong direct and reworded answers, and one answerable question received a refusal despite available evidence. One of the four cases without accessible evidence still kept irrelevant context. |
+| How the access and screening checks behaved | The reviewed run returned no unauthorized source IDs. In a separate experiment, Model Armor blocked one of two tested passages with malicious instructions before Gemini. |
+
+These are results from a small synthetic suite. Finding the expected document
+is a retrieval result. Determining whether the answer is correct and complete
+requires reading the cited passage and checking the claims. The 23% figure
+measures Gemini input usage across the suite. A forecast for the whole service
+also includes output tokens, search, screening, and hosting.
+[Evaluation methods and results](docs/evaluation.md) · [Cost model](docs/costing.md)
+
+Before a production pilot, the lab's main gaps are manually maintained role
+lists, a shared dataset that relies on application access checks, and
+grounding checks that currently happen during evaluation. More representative
+questions and role-based smoke tests would help establish how the design
+performs in a real organization.
+[Security controls](docs/security.md)
+
+## Try it yourself
+
+- **Start without a cloud account.** Run the local quickstart to open the
+  interactive API docs, check that the service starts, and run tests and the
+  word-based retrieval evaluation on synthetic documents.
+  [Local quickstart](docs/development.md#start-or-verify-local-development)
+- **Try the signed-in experience.** Deploy the lab to your own Google Cloud
+  project, ingest the bundled policy documents, and submit the remote-work
+  question from the interactive API docs. The live path uses managed services
+  and can incur charges.
+  [First deployment](docs/operations.md#first-deployment) · [Verify a live query](docs/operations.md#release-verification)
+
+## Choose where to go next
+
+| If you want to… | Read |
+|---|---|
+| Follow a question from sign-in to citations | [Architecture](docs/architecture.md#evidence-and-access-flow) |
+| Review the controls and see where they fall short | [Security](docs/security.md) |
+| See what was measured, what failed, and how to reproduce it | [Evaluation](docs/evaluation.md) |
+| Size a pilot and explain the bill | [Costing](docs/costing.md) |

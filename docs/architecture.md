@@ -1,8 +1,14 @@
 # Architecture
 
-CloudGuard AI prepares classified documents ahead of time. When someone asks
-a question, the application searches the prepared passages that person is
-allowed to see. BigQuery stores those passages and performs the vector search.
+[Project overview](../README.md) · [Security](security.md) · [Evaluation](evaluation.md) · [Operations](operations.md)
+
+CloudGuard AI prepares policy documents in advance so employees can ask
+questions about them. During **ingestion**, an operator splits documents into
+short passages and makes them searchable. At question time, the API looks up
+passages the signed-in user can access and asks Gemini to draft an answer with
+citations.
+
+[Follow the data](#evidence-and-access-flow) · [Understand the design choices](#key-decisions) · [See who can access what](security.md#identity-and-authorization-boundaries) · [Find the code](development.md#code-map)
 
 ## Architecture diagrams
 
@@ -24,7 +30,7 @@ flowchart TB
     browser["Employee<br/>Google sign-in"] --> iap["Identity-Aware<br/>Proxy"]
     iap -->|Signed assertion| api["Cloud Run<br/>Private FastAPI<br/>POST /query"]
 
-    source[("Cloud Storage<br/>Private originals")] --> ingest["Offline ingestion<br/>Prepare chunks<br/>Vertex AI vectors"]
+    source[("Cloud Storage<br/>Private originals")] --> ingest["Document ingestion<br/>Prepare passages<br/>Vertex AI embeddings"]
     ingest -->|Writes chunks| corpus[("BigQuery · EU<br/>Passage text<br/>Classifications<br/>Vectors")]
     api -->|Search by role| corpus
     api --> vertex["Vertex AI<br/>Embed query<br/>Gemini answers"]
@@ -43,17 +49,10 @@ flowchart TB
     class logs observe;
 ```
 
-| Area | How it works |
-|---|---|
-| Deployment | Terraform provisions supporting cloud resources and IAM. Versioned container images are stored in Artifact Registry and deployed to Cloud Run with `gcloud run deploy`. |
-| Observability | Cloud Logging collects Cloud Run platform logs and structured application events with request IDs, trace correlation when available, stage timings, Gemini token usage, and downstream error categories. Cloud Audit Logs are available where configured. Keep prompts, retrieved text, answers, and identity credentials out of application logs. |
-| Alerts and spend | The Terraform-managed Cloud Monitoring policy emails the operations channel when the Cloud Run 5xx rate crosses its threshold. Optional Cloud Billing budgets send spend notifications. |
-
 ### Evidence and access flow
 
-The ingestion job runs when an operator publishes or refreshes the corpus.
-The request workflow runs for each question and searches the rows already in
-`document_chunks`.
+Publishing or refreshing the policy collection builds the `document_chunks`
+table. Each question searches the passages already stored in that table.
 
 #### Prepare documents
 
@@ -110,8 +109,8 @@ flowchart TB
     iap --> identity["FastAPI verifies the assertion<br/>Map the verified email to one role"]
     identity --> input["Model Armor · optional<br/>Inspect the question"]
     input --> query["Vertex AI · RETRIEVAL_QUERY<br/>Embed the question once"]
-    query --> search["BigQuery searches document_chunks<br/>Filter by role, then rank by cosine distance"]
-    search --> recheck["FastAPI rechecks classifications<br/>Then applies the optional distance threshold"]
+    query --> search["BigQuery searches allowed passages<br/>Return up to three closest matches"]
+    search --> recheck["FastAPI rechecks document access<br/>Drop weak matches if a cutoff is set"]
     recheck --> evidence{"Passages remain?"}
     evidence -->|No| empty(["HTTP 200 · no accessible evidence<br/>Empty sources and no Gemini call"])
     evidence -->|Yes| context["Model Armor · optional<br/>Inspect each retained passage"]
@@ -139,203 +138,151 @@ can deny access before FastAPI runs. FastAPI returns the following outcomes.
 | 503 | An inspection cannot complete, the authorization recheck catches a forbidden result, or a required downstream service is unavailable. |
 | 200 | FastAPI returns an answer and source metadata, or a no-evidence answer with an empty source list. |
 
-`X-Request-ID` correlates responses from FastAPI with structured application
-events. [Operations guide](operations.md#observe-a-request)
+To investigate a status in the deployed service, see
+[request logging](operations.md#observe-a-request).
 
-## System context
+#### Walk through a policy question
 
-The map shows the cloud deployment. FastAPI also runs locally with an
-explicitly enabled synthetic employee identity. The local `/query` path still
-uses the managed BigQuery and Vertex AI services.
+When an employee asks how many days per week they can work remotely, the
+employee role limits the search to internal documents. The search compares the
+meaning of the question and the passages, so phrasing it as “How often can I
+work from home?” can still find the remote-work policy. Gemini receives the
+passages that pass filtering and can cite the one that supports both the
+three-day limit and the manager-approval requirement. The response lists the
+titles and passage IDs of the sources Gemini received.
+[Example response](images/rag-success.png) · [Sample policies](../data/documents/documents.json) · [Evaluation cases](../data/evaluations/rag_cases.json)
 
-## Runtime components
+## Stored data
 
-| Component | Responsibility |
-|---|---|
-| `app/main.py` | HTTP schemas, feature guards, and dependency wiring |
-| `app/core/config.py` | Typed, cached environment configuration |
-| `app/security/identity.py` | IAP assertion verification, role mapping, and guarded local identity |
-| `app/security/authorization.py` | Role-to-classification policy |
-| `app/security/model_armor.py` | Optional prompt, retrieved-text, and response inspection |
-| `app/security/pii.py` | Standalone Sensitive Data Protection experiment |
-| `app/rag/chunking.py` | Stable chunks that inherit document metadata |
-| `app/rag/retrieval.py` | Deterministic local lexical baseline |
-| `app/rag/bigquery_retrieval.py` | Authorized BigQuery vector search |
-| `app/services/embeddings.py` | Vertex document/query embeddings |
-| `app/services/gemini.py` | Managed generation and usage metadata |
-| `app/services/rag.py` | Retrieval-to-generation orchestration |
-| `app/evaluation/` | Retrieval metrics and citation validation helpers |
-| `scripts/ingest_cloud.py` | Full-replacement cloud ingestion |
+The source corpus lives in a private Cloud Storage bucket with public access
+prevention. Ingestion uses the original text or a
+[redacted copy](security.md#sensitive-data-protection). The BigQuery table
+`cloudguard_rag.document_chunks` stores three things for each passage:
 
-Services are created through cached FastAPI dependencies. This keeps external
-clients reusable and lets tests replace them with fakes.
+- The text Gemini can use as evidence.
+- An **embedding**, a list of numbers that lets search compare the meaning
+  of a passage with the meaning of a question. The lab stores 768 numbers per
+  embedding as `FLOAT64` values.
+- Details that identify the source and govern access, including the passage ID,
+  document ID, title, classification, version, and department.
 
-## Data lifecycle
-
-### Ingestion
-
-The source corpus is uploaded as `source/documents.json` to a private Cloud
-Storage bucket with public access prevention. When `INGEST_REDACT_PII=1`,
-Sensitive Data Protection looks for email addresses, phone numbers, and
-personal names in the document body. For example, a detected synthetic
-`alex@example.com` becomes `EMAIL_ADDRESS` in the working text. Detection
-depends on the content and context. The source object and metadata keep their
-original values, so keep sensitive information out of titles and other
-metadata.
-
-The EU table `cloudguard_rag.document_chunks` stores passage text, a repeated
-`FLOAT64` embedding from that same text, and metadata including chunk ID,
-document ID, title, classification, version, and department. Rerun ingestion
-after changes to the corpus, chunking, redaction settings, or embedding
-configuration. Each successful `WRITE_TRUNCATE` load replaces the previous
-rows.
-
-In BigQuery, a query against `document_chunks` shows synthetic document and
-chunk IDs, classifications, text lengths, and the 768 dimensions of each
-sampled embedding.
+Questions and passages use the same embedding model and vector size. Vertex AI
+uses the `RETRIEVAL_QUERY` task for questions and `RETRIEVAL_DOCUMENT` for passages.
 
 [![BigQuery query and results showing synthetic chunk metadata and 768-dimensional embeddings](images/bigquery-vector-store.png)](images/bigquery-vector-store.png)
 
-### Authenticated Cloud RAG request
-
-Authorization occurs before ranking. Restricted chunks do not enter the
-candidate relation and therefore should not enter model context. `RAGService`
-then performs a second authorization check before building the prompt, so a
-faulty or replaced retriever cannot silently pass a restricted chunk to Gemini.
-The model never decides which documents a user may access.
-
-The final generation step is a prompt-level grounding control, not a proven
-groundedness guarantee. Evaluation tooling validates citation IDs and supports
-manual correctness, groundedness, and completeness review, but the live API
-does not independently verify every claim before returning it.
-
-## Request paths
-
-### `GET /health`
-
-Checks only that the API process can respond. It does not verify BigQuery,
-Vertex AI, or document availability.
-
-### `POST /query`
-
-Runs the authenticated RAG workflow. In Cloud Run, `get_identity` verifies the
-IAP assertion and maps its email to one configured application role. The role
-is passed to BigQuery retrieval and the secondary authorization check; clients
-cannot submit or override it. Locally, the guarded synthetic employee identity
-can exercise the same endpoint when local development is explicitly enabled.
-
-### `POST /model-test`
-
-Sends a fixed least-privilege prompt to Gemini and reports model, latency, and
-token usage. It is hidden unless `ENABLE_MODEL_TEST=1`.
-
-### `POST /rag-test`
-
-Runs a fixed employee question through BigQuery retrieval and Gemini. It is
-also hidden by `ENABLE_MODEL_TEST`. The fixed role and question make it a cloud
-smoke test, not an end-user RAG API.
-
 ## Identity and authorization boundaries
 
-Two identities must not be confused:
+The Cloud Run service account has permission to read the entire search
+dataset. FastAPI uses the signed-in person's role to decide which document
+classifications the request can search. BigQuery applies that filter before
+ranking, so all three result slots are available to passages the person can
+read. FastAPI checks the returned passages again and stops the request if it
+finds a forbidden classification.
 
-1. **Workload identity:** Cloud Run uses `cloudguard-runtime` with BigQuery Job
-   User, dataset-level Data Viewer, Vertex AI User, and Model Armor User.
-2. **End-user identity:** IAP authenticates the person, the application verifies
-   the signed assertion, and the verified email is mapped to exactly one role
-   that determines which document classifications may be accessed.
-
-| Application role | Allowed classifications |
-|---|---|
-| Employee | Internal |
-| Risk analyst | Internal, confidential risk |
-| Compliance officer | Internal, compliance |
-
-The service account's ability to read BigQuery does not authorize an employee
-to read every row. Application authorization derives the role from the verified
-IAP email and applies it both in the BigQuery query and immediately before model
-context is constructed. The `/rag-test` smoke test remains a separate fixed-role
-diagnostic path and is disabled by the standard cloud deployment.
-
-The local identity is allowed only when `APP_ENV=local`,
-`CLOUDGUARD_LOCAL_DEV=1`, and the Cloud Run marker `K_SERVICE` is absent.
-
-## Configuration and caching
-
-`load_dotenv()` populates local process environment variables. `get_settings()`
-parses them into a Pydantic model and uses `lru_cache` so all dependencies share
-one configuration snapshot per process. Tests clear this cache after changing
-environment variables.
-
-Embedding model and dimensions are part of the stored-vector contract. If
-either changes, all document embeddings must be regenerated before query
-retrieval uses the new configuration.
+To enforce the same rule within the data layer, BigQuery would need an access
+path that distinguishes what each user or role can read. The current service
+account is shared across requests.
+[Role matrix and trust boundaries](security.md#identity-and-authorization-boundaries)
 
 ## Key decisions
 
-### Separate infrastructure IAM from application RBAC
+### Run the API on Cloud Run
 
-GCP IAM limits what the running workload can do: `cloudguard-runtime` may create
-BigQuery jobs, read the RAG dataset, and call Vertex AI. Application RBAC limits
-which document classifications a verified user may see. These controls answer
-different questions and neither replaces the other.
+The Cloud Run service handles interactive requests and delegates document
+storage, search, and model calls to managed services. The reference deployment
+allows zero to two API instances. If requests slow down, the timing logs show
+how much time goes to search, screening, and answer generation. That helps
+identify which part of the system to investigate before adding API capacity.
+[Reference deployment](images/cloud-run-deployment.png) · [Request logging](operations.md#observe-a-request)
 
-The runtime service account's dataset-level `roles/bigquery.dataViewer` grant
-can read rows across all classifications, including classifications restricted
-for a particular user at the application layer. The pre-search classification
-filter and pre-LLM authorization recheck are therefore essential controls. This
-also leaves a residual risk: a defect or compromise that bypasses both
-application checks could use the workload identity to read restricted rows.
-BigQuery row-level security or authorized views remain a future
-defense-in-depth improvement.
+### Keep the request path explicit
 
-### Keep orchestration as ordinary services
+The user asks one question against one knowledge base. FastAPI wires identity,
+retrieval, screening, and generation into an explicit sequence. The application
+controls which stages run and when to stop. If filtering leaves no passages,
+the request ends before generation. This makes it possible to test authorization
+and failure paths with substitutes for the managed services, and to trace a
+slow request back to a stage.
 
-The workflow is a bounded retrieve-then-generate pipeline, so explicit Python
-services are easier to test and reason about than an autonomous agent
-framework.
+The local word-based retriever gives developers a deterministic baseline for
+testing expected documents and access rules. The live `/query` path uses
+BigQuery semantic retrieval in both local and cloud modes. Embedding quality,
+distance calibration, and cloud latency need their own evaluations.
+[Evaluation layers](evaluation.md#reproduce-the-checks)
 
-### Separate evaluation baselines from cloud retrieval
+### Build a searchable copy ahead of time
 
-Lexical retrieval provides deterministic security and regression tests without
-cloud access. The `/query` API uses the managed BigQuery semantic path in both
-local and cloud modes; local mode changes identity handling, not retrieval.
+Cloud Storage holds the original documents, while BigQuery holds the passages
+the application can search. Preparing and embedding the corpus ahead of time
+keeps document processing out of the request path. Each query embeds only the
+question. The source documents remain available for rebuilding the derived
+table when the chunking, redaction, or embedding settings change.
 
-### Filter before vector search
+The lab groups two sentences per passage and uses the document ID plus passage
+position for the chunk ID. Short passages limit how much unrelated policy text
+can enter the prompt. A rule and its exception can span passages, so retrieval
+must leave room for multiple pieces of evidence. A successful refresh replaces
+the table in one load, which keeps the small lab corpus straightforward to
+rebuild. Changes take effect after that refresh, and even a small edit incurs
+the work of rebuilding the corpus. The ingestion job has no incremental sync
+or versioned rollback. Edits that shift sentence boundaries can also change
+what text a positional chunk ID refers to.
+[Cloud ingestion](operations.md#3-publish-the-knowledge-base)
 
-Authorization is a deterministic policy applied to the BigQuery base relation.
-Prompt instructions and post-generation filtering are not access controls.
+### Search allowed passages directly in BigQuery
 
-### Treat retrieved content as untrusted
+BigQuery stores text, classifications, and embeddings together. The query
+first filters by document classification. It then uses brute-force search,
+which compares the question against every allowed passage and ranks the results
+by distance. This is straightforward for the lab's small collection. As
+the number of passages grows, measure the data scanned and the time each
+search takes. Evaluate any future index on search speed, expected documents
+found, and whether it preserves the role filter.
 
-The RAG prompt identifies document text as reference material rather than
-instructions. Optional Model Armor inspection covers the question, retained
-chunks, and response. Experiments show incomplete attack detection, so these
-remain defense-in-depth controls rather than guarantees.
+### How many passages should Gemini see?
 
-### Start with brute-force vector search
+The app makes two decisions in order:
 
-The synthetic corpus is small, so BigQuery uses brute-force cosine search.
-Approximate indexing should be introduced only after dataset size and latency
-justify it.
+1. **How many matches should BigQuery return?** The passage limit
+   (`top_k`) defaults to three. BigQuery ranks the passages the user can
+   access and returns up to three closest matches. In the lab comparison,
+   asking for one passage missed evidence on questions that needed two
+   documents. Asking for five brought in more irrelevant passages. Three
+   was the smallest tested limit that found every expected document.
+2. **How close does a match need to be?** BigQuery gives each match a
+   **cosine distance** based on how close its embedding is to the question's
+   embedding. Smaller numbers mean closer matches. After search, FastAPI can
+   drop anything above a configured cutoff. The closest passage can still be
+   a poor match when the policies don't cover the question.
 
-## Known architectural gaps
+For example, if the three matches have distances of `0.18`, `0.29`, and
+`0.47`, a cutoff of `0.32` keeps the first two. If every match is above the
+cutoff, the app returns “No accessible supporting information found” with an
+empty source list and skips Gemini. The question embedding and BigQuery
+search have already run.
 
-- IAP identity is implemented, but role membership is maintained manually in
-  environment-variable email lists rather than an organizational directory or
-  group source.
-- The `0.32` relevance threshold is calibrated only on a small synthetic set
-  and one negative case still returns context.
-- Citation validation and manual groundedness review are offline checks, not a
-  live independent answer-quality gate.
-- Gemini uses an SDK HTTP timeout and bounded retries for selected transient
-  responses. A fallback model and circuit breaker remain open.
-- No incremental ingestion, deletion reconciliation, or policy-version sync.
-- No BigQuery row-level security as defense in depth.
-- Sensitive Data Protection can redact document bodies during cloud ingestion
-  when enabled. RAG responses and document metadata are outside that control.
-- Cloud Run configuration is CLI-managed, so Terraform is not yet the complete
-  desired-state definition.
+On the 15 lab cases, the `0.32` cutoff kept the expected documents.
+Fewer passages reached Gemini, and three questions skipped generation entirely.
+Together, that reduced total Gemini input tokens by 23%. Filtering also leaves
+fewer passages for Model Armor to screen when it is enabled. A stricter
+cutoff of `0.27` dropped passages the lab needed for complete answers.
 
-Security implications and prioritized mitigations are tracked in the
-[security guide](security.md).
+The example configuration leaves the cutoff off. Set `RAG_MAX_DISTANCE=0.32`
+to reproduce the lab setting and retest it when the documents, passage sizes,
+or embedding model change.
+[Retrieval results](evaluation.md#retrieval-results) · [Cost trade-offs](costing.md#cost-trade-offs)
+
+### Check access, screen content, and review the answer
+
+- **Access** determines which documents the signed-in person may search and
+  which passages Gemini may receive. The application always enforces the role.
+- **Screening** uses optional Model Armor checks on the question, each retained
+  passage, and the answer. A block stops the request at that stage. Screening
+  adds calls and latency, and some malicious content passed in the lab tests.
+- **Grounding** asks whether the answer's claims follow from the evidence.
+  Gemini is instructed to use the passages as reference material and cite
+  their IDs. Those IDs identify the passages it received. The lab checks
+  claim support during evaluation, so a live response can still cite a passage
+  that fails to support the claim or decline to answer despite available evidence.
+[Answer review](evaluation.md#how-answers-were-reviewed) · [Security controls and limits](security.md#screening-questions-passages-and-answers)
